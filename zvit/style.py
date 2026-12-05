@@ -13,6 +13,7 @@ class ReportStyle:
     font_code: str = "Courier New"
     font_size_main: Pt = field(default_factory=lambda: Pt(14))
     font_size_code: Pt = field(default_factory=lambda: Pt(11))
+    font_size_table: Pt = field(default_factory=lambda: Pt(12))
 
     first_line_indent: Cm = field(default_factory=lambda: Cm(1.25))
     left_indent: Cm = field(default_factory=lambda: Cm(-0.64))
@@ -21,6 +22,8 @@ class ReportStyle:
 
     image_width: Cm = field(default_factory=lambda: Cm(15.9))
     image_width_min: Cm = field(default_factory=lambda: Cm(8.0))
+
+    auto_spacing: bool = True
 
     max_orphan_lines: int = 4
     chars_per_line: int = 76

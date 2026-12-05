@@ -3,9 +3,13 @@
 from pathlib import Path
 
 from docx import Document
-from docx.shared import Inches, Pt
+from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Cm, Inches, Pt
 
-from .formatting import apply_para_format, set_run_font
+from .formatting import apply_para_format, set_run_font, set_table_width
 from .layout import PageLayout, fit_image_width, image_block_height_pt
 from .style import ReportStyle
 
@@ -17,6 +21,7 @@ class ZvitBuilder:
         self.style = style or ReportStyle()
         self.doc = self._create_document()
         self._layout: PageLayout | None = None
+        self._last = "gap"
 
     def _create_document(self) -> Document:
         doc = Document()
@@ -28,6 +33,11 @@ class ZvitBuilder:
         section.left_margin = Inches(self.style.margin_in)
         section.right_margin = Inches(self.style.margin_in)
         return doc
+
+    def _space_after_block(self) -> None:
+        """Порожній рядок після рисунка чи таблиці перед наступним блоком."""
+        if self.style.auto_spacing and self._last in ("figure", "table"):
+            self.add_gap()
 
     def start_body(self) -> None:
         """Увімкнути лічильник верстки для основної частини (після титулки)."""
@@ -44,9 +54,12 @@ class ZvitBuilder:
         page_break_before: bool = False,
         keep_with_next: bool = False,
     ):
+        if text:
+            self._space_after_block()
         paragraph = self.doc.add_paragraph()
         apply_para_format(paragraph, self.style, kind)
         if text:
+            self._last = "text"
             run = paragraph.add_run(text)
             set_run_font(
                 run,
@@ -73,6 +86,7 @@ class ZvitBuilder:
             apply_para_format(paragraph, self.style, "blank")
             run = paragraph.add_run("\u00a0")
             set_run_font(run, self.style)
+            self._last = "gap"
 
     def add_gap(self, count: int = 1) -> None:
         """Порожній рядок між блоками звіту."""
@@ -81,6 +95,7 @@ class ZvitBuilder:
             self._layout.note_lines(count)
 
     def add_code(self, code: str) -> None:
+        self._space_after_block()
         if self._layout:
             self._layout.note_code_block(code)
         self.add_blank()
@@ -99,6 +114,7 @@ class ZvitBuilder:
 
     def add_figure(self, image_path: Path | str, caption: str) -> None:
         path = Path(image_path)
+        self._space_after_block()
         width = self.style.image_width
         if self._layout:
             width = fit_image_width(path, self._layout)
@@ -113,8 +129,64 @@ class ZvitBuilder:
         apply_para_format(cap, self.style, "caption")
         run = cap.add_run(caption)
         set_run_font(run, self.style)
+        self._last = "figure"
+
+    def add_table(
+        self,
+        rows: list[list],
+        caption: str = "",
+        *,
+        widths_cm: list[float] | None = None,
+        header: bool = True,
+    ):
+        """Таблиця з підписом. Шапка повторюється на кожній сторінці при переносі."""
+        if self.style.auto_spacing and self._last != "gap":
+            self.add_gap()
+        if caption:
+            cap = self.doc.add_paragraph()
+            apply_para_format(cap, self.style, "title_left")
+            cap.paragraph_format.keep_with_next = True
+            set_run_font(cap.add_run(caption), self.style)
+
+        table = self.doc.add_table(rows=len(rows), cols=len(rows[0]))
+        table.style = "Table Grid"
+        table.alignment = WD_TABLE_ALIGNMENT.CENTER
+        for r, row in enumerate(rows):
+            is_head = header and r == 0
+            for c, value in enumerate(row):
+                para = table.cell(r, c).paragraphs[0]
+                para.paragraph_format.space_after = Pt(0)
+                para.paragraph_format.first_line_indent = Pt(0)
+                if is_head:
+                    para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                run = para.add_run(str(value))
+                set_run_font(run, self.style, size=self.style.font_size_table, bold=is_head)
+            _set_row_flag(table.rows[r], "w:cantSplit")
+        if header:
+            _set_row_flag(table.rows[0], "w:tblHeader")
+
+        if widths_cm:
+            table.autofit = False
+            set_table_width(table, Cm(sum(widths_cm)))
+            for c, w in enumerate(widths_cm):
+                table.columns[c].width = Cm(w)
+                for cell in table.columns[c].cells:
+                    cell.width = Cm(w)
+
+        if self._layout:
+            self._layout.note_lines(len(rows) * 2 + 1)
+        self._last = "table"
+        if self.style.auto_spacing:
+            self.add_gap()
+        return table
 
     def save(self, path: Path | str) -> Path:
         path = Path(path)
         self.doc.save(path)
         return path
+
+
+def _set_row_flag(row, tag: str) -> None:
+    el = OxmlElement(tag)
+    el.set(qn("w:val"), "true")
+    row._tr.get_or_add_trPr().append(el)
