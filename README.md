@@ -28,7 +28,8 @@ builder = ZvitBuilder()
 add_title_page(builder, TitlePageConfig())
 
 builder.start_body()
-builder.add_paragraph("1.1 Мета роботи")
+builder.add_heading("1 ПРИКЛАД ЗВІТУ")
+builder.add_heading("1.1 Мета роботи", level=2)
 builder.add_paragraph("Текст звіту...")
 builder.add_code("print('hello')")
 builder.add_figure(Path("screenshot.png"), "Рис. 1 - Приклад")
@@ -57,6 +58,8 @@ zvit-pdf "звіт.docx" -o ./output    # те саме
 ### ZvitBuilder
 
 ```python
+builder.add_heading("1 НАЗВА РОЗДІЛУ")         # жирний, по центру, з нової сторінки
+builder.add_heading("1.1 Мета роботи", level=2) # жирний, з абзацу
 builder.add_paragraph(text, kind="body"|"center")
 builder.add_gap()           # порожній рядок
 builder.add_code("...")     # блок коду (Courier New)

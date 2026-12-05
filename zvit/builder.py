@@ -80,6 +80,24 @@ class ZvitBuilder:
                 self._layout.note_lines(1)
         return paragraph
 
+    def add_heading(self, text: str, level: int = 1, *, page_break: bool | None = None):
+        """Жирний заголовок. level=1: розділ по центру, з нової сторінки;
+        level=2: підрозділ з абзацного відступу. Порожні рядки ставляться самі."""
+        if page_break is None:
+            page_break = level == 1
+        if not page_break and self._last != "gap":
+            self.add_gap()
+        paragraph = self.add_paragraph(
+            text,
+            kind="center" if level == 1 else "body",
+            bold=True,
+            page_break_before=page_break,
+            keep_with_next=True,
+        )
+        if level == 1:
+            self.add_gap()
+        return paragraph
+
     def add_blank(self, count: int = 1) -> None:
         for _ in range(count):
             paragraph = self.doc.add_paragraph()
